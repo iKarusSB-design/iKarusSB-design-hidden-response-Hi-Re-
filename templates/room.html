@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="box topbar">
+  <span>You are <b>{{ name }}</b> ({{ "host" if is_host else "player" }})</span>
+  <a href="{{ url_for('leave') }}">Leave</a>
+</div>
+
+{% if is_host %}
+<div class="box">
+  <p>Invite link: <code>{{ invite_link }}</code></p>
+  <p>Invite code: <b class="code">{{ room.code }}</b></p>
+</div>
+{% endif %}
+
+<div class="box">
+  {% if room.phase == "lobby" %}
+    <h2>Lobby</h2>
+    {% if is_host %}
+      <form action="{{ url_for('start') }}" method="post"><button>🏁 Start Race</button></form>
+      <form action="{{ url_for('add_dummy') }}" method="post" style="margin-top:10px">
+        <button class="secondary">+ Add dummy participant</button>
+      </form>
+    {% else %}
+      <p>Waiting for the host to start the race...</p>
+    {% endif %}
+
+  {% elif room.phase == "racing" %}
+    <div class="countdown" id="countdown">3</div>
+    {% for i in range(participants|length) %}
+      <div class="lane">
+        <span class="lane-name">Horse {{ i + 1 }}</span>
+        <span class="finish"></span>
+        <div class="horse" id="horse-{{ i }}"><span>🐎</span></div>
+      </div>
+    {% endfor %}
+    <p class="center">The horses are running...</p>
+
+  {% elif room.phase == "deciding" %}
+    {% if is_winner_now %}
+      <h2> You won the race!</h2>
+      <p>Do you want to win? Nobody else can see this.</p>
+      <form action="{{ url_for('decide') }}" method="post">
+        <button name="choice" value="yes">Yes, I want to participate</button>
+        <button name="choice" value="no" class="secondary">No, back to the race</button>
+      </form>
+    {% else %}
+      <h2>🐎 Waiting for the result...</h2>
+    {% endif %}
+
+  {% else %}
+    <h2> {{ room.message }}</h2>
+    {% if is_host %}
+      <form action="{{ url_for('next_round') }}" method="post"><button>Next round</button></form>
+    {% endif %}
+  {% endif %}
+</div>
+
+<div class="lists">
+  <div class="box">
+    <h3> Waiting queue</h3>
+    {% for p in queue %}<div class="item">{{ loop.index }}. {{ p }}</div>{% else %}<p>Nobody is waiting.</p>{% endfor %}
+  </div>
+  <div class="box">
+    <h3> Participants</h3>
+    {% for p in participants %}<div class="item">{{ loop.index }}. {{ p }}</div>{% else %}<p>No participants yet.</p>{% endfor %}
+  </div>
+  <div class="box">
+    <h3> Winners</h3>
+    {% for p in winners %}<div class="item">{{ loop.index }}. {{ p }}</div>{% else %}<p>No winners yet.</p>{% endfor %}
+  </div>
+</div>
+
+<script>
+  var last = null;
+  setInterval(function () {
+    fetch("/status").then(function (r) { return r.json(); }).then(function (d) {
+      if (last === null) { last = d.signature; }
+      else if (d.signature !== last) { location.reload(); }
+    });
+  }, 1000);
+
+  {% if room.phase == "racing" %}
+  var elapsed = {{ elapsed }};
+  var total = {{ total_seconds }};
+  var countdownEl = document.getElementById("countdown");
+  var horses = document.querySelectorAll(".horse");
+
+  function runHorses(seconds) {
+    setTimeout(function () {
+      for (var i = 0; i < horses.length; i++) {
+        horses[i].style.transition = "left " + (seconds - Math.random()) + "s cubic-bezier(.2,.7,.3,1)";
+        horses[i].style.left = (100 + Math.random() * 18) + "%";
+      }
+    }, 50);
+  }
+
+  if (elapsed < 3) {
+    var count = Math.ceil(3 - elapsed);
+    countdownEl.textContent = count;
+    var timer = setInterval(function () {
+      count--;
+      if (count > 0) { countdownEl.textContent = count; }
+      else {
+        clearInterval(timer);
+        countdownEl.textContent = "🏁 GO!";
+        runHorses(total - 3);
+      }
+    }, 1000);
+  } else {
+    countdownEl.textContent = "🏁 GO!";
+    runHorses(Math.max(1, total - elapsed));
+  }
+  {% endif %}
+</script>
+{% endblock %}
